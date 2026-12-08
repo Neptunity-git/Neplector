@@ -1,0 +1,44 @@
+# Neplector の本体（neplector serve）を、本番の Linux で動かす設定（ADR 0017・0038）。置き方は deploy/setup-host.sh と docs/design/cutover.md
+# ログ：journalctl -u neplector -f
+[Unit]
+Description=Neplector (community conversations into durable data)
+After=network-online.target
+Wants=network-online.target
+# 2か所目の写しを置く HDD（ADR 0053）。つながるのを待ってから起動する。つながらなくても起動する（HDD が壊れても本体は止めない）。
+# 待たずに起動すると、あとからつながった HDD がこのサービスからは見えず、動かし直すまで写しを置けない
+WantsMountsFor=/srv/neplector-backup
+
+[Service]
+Type=simple
+User=neplector
+Group=neplector-data
+# 作るファイルは、持ち主と同じグループ（API）だけが読める。private.db はプログラムが持ち主だけにする（db.py）
+UMask=0027
+WorkingDirectory=/opt/neplector/work
+ExecStart=/opt/neplector/.venv/bin/python -m neplector serve
+Environment=PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=30
+TimeoutStopSec=30
+# 止めるときは、子のプロセスもまとめて止める（ADR 0017）
+KillMode=control-group
+
+# 破られたときに届く範囲を狭くする。書けるのは data と、写しを置く HDD だけ（先頭の - は「無ければ飛ばす」。HDD をつなぐ前の機械でも起動できる）
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/neplector/data -/srv/neplector-backup
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

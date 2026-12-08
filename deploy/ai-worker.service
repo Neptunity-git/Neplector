@@ -1,0 +1,35 @@
+# AI 係の受付（ADR 0063 判断3 の追記）。VM-1 ではなく、AI 係の箱（LXC 104 `neplector-ai`）に置く
+# 置き方・操作：docs/design/ai-worker.md。ログ：journalctl -u ai-worker -f
+# 待つのは箱の Tailscale の住所の 11434 番（NeoInfra が VM-1 からだけ開けた番号）。Ollama は同じ番号を 127.0.0.1 で待つので、ぶつからない
+[Unit]
+Description=Neplector AI worker front (PaddleOCR and Ollama)
+After=network-online.target tailscaled.service ollama.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=neplector-ai
+Group=neplector-ai
+WorkingDirectory=/home/neplector-ai/app
+ExecStart=/home/neplector-ai/venv/bin/python -m ai_worker --settings /home/neplector-ai/ai_worker.json
+# PaddleOCR がモデルの置き場へ「届くか」を確かめに行かないように（モデルは ~/.paddlex にある）
+Environment=PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True
+# Tailscale の住所がまだ無いうちに起動すると待ち受けに失敗するので、そのときは10秒ごとにやり直す
+Restart=always
+RestartSec=10
+TimeoutStopSec=10
+
+# 書けるのは PaddleOCR の置き場だけ。画像と返した文はどこにも書かない
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/home/neplector-ai/.paddlex
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

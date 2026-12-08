@@ -1,0 +1,7 @@
+# 実行用の追加パッケージ。それ以外は標準ライブラリだけ（requirements の非機能要件）
+# AI 接続部（llm.py）だけが使う。1.9.0 は output_config（effort）を受け付ける
+anthropic==1.9.0
+# Discord とのやりとり（bot.py のゲートウェイ。ADR 0046）。aiohttp などを一緒に入れる
+discord.py==2.7.1
+# バックアップの暗号化（backup.py）だけが使う（ADR 0021）
+cryptography==46.0.5

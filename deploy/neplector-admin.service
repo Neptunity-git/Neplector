@@ -1,0 +1,43 @@
+# 見張りの管理画面（neplector admin。ADR 0054）。API と同じ OS のユーザーで、別のプログラムとして動かす
+# 機械の中（127.0.0.1:8788）でだけ待つ。tailscale serve が Tailscale の中にだけ https で出す。cloudflared は 8787 しか出さない
+# ログ：journalctl -u neplector-admin -f
+[Unit]
+Description=Neplector admin screen
+After=network.target
+
+[Service]
+Type=simple
+User=neplector-api
+Group=neplector-api
+SupplementaryGroups=neplector-data
+UMask=0027
+WorkingDirectory=/opt/neplector/work
+ExecStart=/opt/neplector/.venv/bin/python -m neplector admin
+Environment=PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=10
+TimeoutStopSec=10
+
+# 書けるのは、止めた人の一覧・知らせ（data/api）とパスキー（data/admin）だけ。問い合わせの記録は読むだけ
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/neplector/data/api /opt/neplector/data/admin
+InaccessiblePaths=-/opt/neplector/.env -/opt/neplector/data/private.db -/opt/neplector/data/private.db-wal -/opt/neplector/data/private.db-shm
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+# AF_UNIX は、サービスが動いているかを systemctl is-active で聞くため（sudo は使わない）
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

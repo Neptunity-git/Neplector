@@ -1,0 +1,43 @@
+# データの API（neplector api）を、本体と別の OS のユーザーで動かす設定（ADR 0025 判断4・0027 判断2・0031）
+# 読めるのは shared.db・設定・キーの一覧・忘れるものの一覧だけ。private.db と .env は OS が断る。外へは出られない
+# ログ：journalctl -u neplector-api -f。問い合わせの記録は data/logs/api-access.jsonl
+[Unit]
+Description=Neplector data API
+After=network.target
+
+[Service]
+Type=simple
+User=neplector-api
+Group=neplector-api
+SupplementaryGroups=neplector-data
+UMask=0027
+WorkingDirectory=/opt/neplector/work
+ExecStart=/opt/neplector/.venv/bin/python -m neplector api
+Environment=PYTHONUNBUFFERED=1 PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1
+Restart=always
+RestartSec=10
+TimeoutStopSec=10
+
+# 書けるのは、止めた人の一覧と問い合わせの記録だけ
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/neplector/data/api /opt/neplector/data/logs
+InaccessiblePaths=-/opt/neplector/.env -/opt/neplector/data/private.db -/opt/neplector/data/private.db-wal -/opt/neplector/data/private.db-shm
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+# 通信は機械の中だけ（cloudflared が中で受け渡す）。乗っ取られても、外へデータを送れない
+RestrictAddressFamilies=AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

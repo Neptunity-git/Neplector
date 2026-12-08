@@ -1,0 +1,4 @@
+# 作った画像・発案者の写真・写真の結果は Git に入れない（ADR 0063）
+images/
+photos/
+results-photos-*.md
