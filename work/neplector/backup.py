@@ -29,12 +29,22 @@ KEY_ENV = "NEPLECTOR_BACKUP_KEY"
 MARK = "neplector-backup"
 PART_BYTES = 9 * 1024 * 1024
 KEEP_DAYS = 7
+# 告知の「暗号化した写しからは1週間以内に消えます」を守るため、次の回まで待つと keep_days を過ぎる写しは今の回で消す（ADR 0067 判断1）。
+# 回の間隔：Discord へは毎朝の取り込み直しのあと（1日ごと）、2か所目は毎時。回が少し遅れても間に合うよう、余裕を足す
+DISCORD_EVERY = timedelta(days=1)
+LOCAL_EVERY = timedelta(hours=1)
+_SLACK = timedelta(hours=1)
 DATABASES = ("private.db", "shared.db")
 OTHER_FILES = ("neplector.toml",)
 _ASSOCIATED = MARK.encode()   # 暗号文に結びつける印（ほかの用途の暗号文と取り違えない）
 _LINE = re.compile(rf"^{MARK} (\S+) (\d+)/(\d+)$")
 _LOCAL_NAME = re.compile(rf"^{MARK}-(\d{{8}}T\d{{6}}Z)\.bin$")   # フォルダに置く写しの名前
 _PARTIAL = ".part"                                               # 書いている途中のファイルの、名前の終わり
+
+
+def _expired(old_stamp: str, now: datetime, keep_days: int, every: timedelta) -> bool:
+    """次の回（every のあと）まで残すと、作ってから keep_days を過ぎてしまう写しなら True。"""
+    return _parse_stamp(old_stamp) <= now - (timedelta(days=keep_days) - every - _SLACK)
 
 
 class BackupError(Exception):
@@ -111,7 +121,7 @@ def _backup_messages(client, channel_id: str, bot_id: str) -> dict[str, dict[int
 
 def run_backup(connections: dict[str, sqlite3.Connection], data_dir: Path, client, channel_id: str, key: str,
                now: datetime, keep_days: int = KEEP_DAYS) -> str:
-    """写しを作って送り、keep_days より古い写しを消す。ログの1行を返す。"""
+    """写しを作って送り、次の回まで待つと keep_days を過ぎる古い写しを消す。ログの1行を返す。"""
     blob = encrypt(make_archive(connections, data_dir), key)
     parts = split(blob, PART_BYTES)
     stamp = _stamp(now)
@@ -120,7 +130,7 @@ def run_backup(connections: dict[str, sqlite3.Connection], data_dir: Path, clien
     bot_id = client.get_own_user_id()
     removed = 0
     for old_stamp, messages in _backup_messages(client, channel_id, bot_id).items():
-        if old_stamp != stamp and _parse_stamp(old_stamp) < now - timedelta(days=keep_days):
+        if old_stamp != stamp and _expired(old_stamp, now, keep_days, DISCORD_EVERY):
             for message in messages.values():
                 client.delete_message(channel_id, str(message["id"]))
             removed += 1
@@ -172,7 +182,7 @@ def _local_copies(directory: Path) -> dict[str, Path]:
 
 
 def store_local(blob: bytes, directory: Path, now: datetime, keep_days: int = KEEP_DAYS) -> int:
-    """暗号化した写しを directory に1つ置き、keep_days より古い写しを消す。消した数を返す。
+    """暗号化した写しを directory に1つ置き、次の回まで待つと keep_days を過ぎる古い写しを消す。消した数を返す。
     別の名前で書き終えてから名前を変えるので、途中で止まっても、書きかけが写しに見えることは無い。読めるのは持ち主だけ。"""
     for leftover in directory.glob(f"{MARK}-*.bin{_PARTIAL}"):   # 前に途中で止まった書きかけ
         leftover.unlink()
@@ -187,7 +197,7 @@ def store_local(blob: bytes, directory: Path, now: datetime, keep_days: int = KE
     os.replace(partial, target)
     removed = 0
     for old_stamp, path in _local_copies(directory).items():
-        if old_stamp != stamp and _parse_stamp(old_stamp) < now - timedelta(days=keep_days):
+        if old_stamp != stamp and _expired(old_stamp, now, keep_days, LOCAL_EVERY):
             path.unlink()
             removed += 1
     return removed
@@ -195,7 +205,7 @@ def store_local(blob: bytes, directory: Path, now: datetime, keep_days: int = KE
 
 def run_local_backup(connections: dict[str, sqlite3.Connection], data_dir: Path, directory: Path, key: str,
                      now: datetime, keep_days: int = KEEP_DAYS) -> str:
-    """写しを作って directory に置き、keep_days より古い写しを消す。ログの1行を返す。"""
+    """写しを作って directory に置き、次の回まで待つと keep_days を過ぎる古い写しを消す。ログの1行を返す。"""
     if not directory.is_dir():
         raise BackupError(f"写しを置くフォルダがありません: {directory}")
     blob = encrypt(make_archive(connections, data_dir), key)

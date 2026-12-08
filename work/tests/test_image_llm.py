@@ -149,6 +149,7 @@ class ReplyShapeTest(unittest.TestCase):
             with self.subTest(error=type(error).__name__), self.assertRaises(ImageLlmError) as caught:
                 make_image_llm("http://box", "paddleocr", opener=opener)("", PNG)
             self.assertFalse(caught.exception.permanent)
+            self.assertFalse(caught.exception.answered)
             self.assertIn(type(error).__name__, str(caught.exception))
 
     def test_http_error_without_reason(self):
@@ -159,6 +160,7 @@ class ReplyShapeTest(unittest.TestCase):
             make_image_llm("http://box", "paddleocr", opener=opener)("", PNG)
         self.assertEqual(str(caught.exception), "受付が断りました（HTTP 500）")
         self.assertFalse(caught.exception.permanent)
+        self.assertTrue(caught.exception.answered)   # 届いて、受付が失敗を返した
 
     def test_media_types(self):
         self.assertEqual(_image_media_type(PNG), "image/png")

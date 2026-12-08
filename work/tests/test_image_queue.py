@@ -273,16 +273,22 @@ class ReadWaitingTest(Base):
         self.assertEqual(self.queue_rows()[0][6], "受付が断った (413)")
 
     def test_an_unreachable_worker_stops_the_round(self):   # 受付が止まっていても、待っている全部の回数は増やさない
-        text_llm = FakeLlm(ImageLlmError("受付に届きません", permanent=False))
+        text_llm = FakeLlm(ImageLlmError("受付に届きません", permanent=False, answered=False))
         summary = self.run_with(text_llm, FakeLlm())
         self.assertEqual(summary, ReadSummary(done=0, failed=1, gave_up=0, stopped=True))
         self.assertEqual(self.statuses(), [("m1", "waiting", 1), ("m2", "waiting", 0), ("m3", "waiting", 0)])
         self.assertEqual(self.fetched, ["m1"])
 
+    def test_a_worker_error_also_stops_the_round_and_says_so(self):   # 受付が 500 を返した（箱の中の失敗）
+        text_llm = FakeLlm(ImageLlmError("受付が断りました（HTTP 500）", permanent=False))
+        summary = self.run_with(text_llm, FakeLlm())
+        self.assertEqual(summary, ReadSummary(done=0, failed=1, gave_up=0, stopped=True, worker_answered=True))
+        self.assertEqual(self.fetched, ["m1"])
+
     def test_an_unreachable_worker_on_the_last_try_gives_up(self):
         with self.private:
             self.private.execute("UPDATE image_queue SET attempts = 4 WHERE message_id = 'm1'")
-        summary = self.run_with(FakeLlm(ImageLlmError("時間切れ", permanent=False)), FakeLlm())
+        summary = self.run_with(FakeLlm(ImageLlmError("時間切れ", permanent=False, answered=False)), FakeLlm())
         self.assertEqual(summary, ReadSummary(done=0, failed=0, gave_up=1, stopped=True))
         self.assertEqual(self.statuses()[0], ("m1", "gave_up", 5))
 

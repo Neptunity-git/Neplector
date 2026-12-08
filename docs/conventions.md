@@ -39,7 +39,7 @@ python3 -m orchestrator resolve <Neplector のフォルダ> <タスクID> --note
 
 ## teamNeo のお知らせ
 
-teamNeo の `docs/changes.md` を確認済みの日付：2026-12-07
+teamNeo の `docs/changes.md` を確認済みの日付：2026-12-08
 
 ## このプロジェクト固有の規約
 

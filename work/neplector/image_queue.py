@@ -3,7 +3,7 @@
 積む：30分ごとの処理の初めに、記録済みの添付から、人が貼った静止画を積む（取り込みのコードは変えない）。
 読む：貼られた古い順に取り出し、画像を取り寄せて読み、結果を shared.db に書く。
 失敗：受付が中身を見て断った（permanent）なら、その場で諦める。ほかは回数を数え、MAX_ATTEMPTS 回で諦める。
-受付に届かない・時間切れのときは、その回の残りは試さない（待っている全部の回数が増えないように）。
+受付に届かない・時間切れ・受付の中の失敗のときは、その回の残りは試さない（待っている全部の回数が増えないように）。
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ class ReadSummary:
     failed: int
     gave_up: int
     stopped: bool
+    worker_answered: bool = False   # 止めた理由：真なら受付が失敗を返した、偽なら受付に届かない・時間切れ
 
 
 def _now_iso(now: datetime) -> str:
@@ -138,7 +139,7 @@ def read_waiting(private: sqlite3.Connection, shared: sqlite3.Connection,
                  text_model: str, describe_model: str, limit: int, now: datetime) -> ReadSummary:
     """waiting の画像を古い順に読み、結果を shared.db に書く。"""
     done = failed = gave_up = 0
-    stopped = False
+    stopped = worker_answered = False
     for item in take_waiting(private, limit):
         image = fetch(item)
         if image is None:
@@ -155,7 +156,7 @@ def read_waiting(private: sqlite3.Connection, shared: sqlite3.Connection,
             else:
                 failed += 1
             if not exc.permanent:
-                stopped = True
+                stopped, worker_answered = True, exc.answered
                 break
             continue
         except ImageReadingError as exc:
@@ -168,4 +169,4 @@ def read_waiting(private: sqlite3.Connection, shared: sqlite3.Connection,
             gave_up += 1
         else:
             done += 1
-    return ReadSummary(done=done, failed=failed, gave_up=gave_up, stopped=stopped)
+    return ReadSummary(done=done, failed=failed, gave_up=gave_up, stopped=stopped, worker_answered=worker_answered)

@@ -71,6 +71,8 @@ def describe_result(queued: int, summary: ReadSummary) -> tuple[str, str] | None
     if not (queued or summary.done or summary.failed or summary.gave_up or summary.stopped):
         return None
     text = f"画像：積んだ {queued}・読んだ {summary.done}・失敗 {summary.failed}・諦めた {summary.gave_up}"
-    if summary.stopped:
-        text += "（AI 係の受付に届かないので、残りは次の回に）"
+    if summary.stopped and summary.worker_answered:
+        text += "（AI 係の受付の中で失敗したので、残りは次の回に。箱の ai-worker のログを見る）"
+    elif summary.stopped:
+        text += "（AI 係の受付に届かない・時間切れなので、残りは次の回に）"
     return ("⚠️" if summary.failed or summary.gave_up or summary.stopped else "✅"), text

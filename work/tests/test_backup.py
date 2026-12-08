@@ -77,14 +77,24 @@ class BackupTests(BackupCase):
         self.assertEqual([m["content"] for m in self.discord.messages], ["neplector-backup 20261103T194000Z 1/1"])
         self.assertNotIn("架空の本文".encode(), b"".join(self.discord.files.values()))    # 暗号化されている
 
-    def test_old_backups_are_removed_after_seven_days(self) -> None:
-        self.backup(NOW - timedelta(days=8))
+    def test_old_backups_are_gone_before_seven_days_pass(self) -> None:   # 次の朝まで待つと7日を過ぎる写しは、今朝消す（ADR 0067 判断1）
         self.backup(NOW - timedelta(days=6))
+        self.backup(NOW - timedelta(days=5, hours=22))
         self.discord.messages.append({"id": "9", "content": "neplector-backup 20200101T000000Z 1/1", "author": {"id": "u5"},
                                       "attachments": []})   # ほかの人の投稿は消さない
         self.assertIn("古い写し 1つ", self.backup())
         self.assertEqual([m["content"].split()[1] for m in self.discord.messages],
-                         ["20261103T194000Z", "20261028T194000Z", "20200101T000000Z"])
+                         ["20261103T194000Z", "20261028T214000Z", "20200101T000000Z"])
+
+    def test_a_copy_never_outlives_seven_days_when_runs_come_daily(self) -> None:
+        made = NOW - timedelta(seconds=5)
+        self.backup(made)
+        at = NOW
+        while self.discord.messages and any(made.strftime("%Y%m%dT%H%M%SZ") in m["content"] for m in self.discord.messages):
+            at += timedelta(days=1, seconds=-10)   # 毎朝の回が少し早まっても
+            self.backup(at)
+        self.assertLess(at - made, timedelta(days=7))
+        self.assertGreater(at - made, timedelta(days=5))   # 早すぎても困る（復元に使える日数が減る）
 
     def test_wrong_key_cannot_open(self) -> None:
         self.backup()
@@ -154,13 +164,13 @@ class LocalBackupTests(BackupCase):
         restore_local(self.copies, self.key, self.directory / "restored")
         self.assertTrue((self.directory / "restored" / "shared.db").is_file())
 
-    def test_old_copies_are_removed_after_seven_days(self) -> None:
-        self.local(NOW - timedelta(days=7, hours=1))
+    def test_old_copies_are_gone_before_seven_days_pass(self) -> None:   # 次の毎時まで待つと7日を過ぎる写しは、今消す（ADR 0067 判断1）
         self.local(NOW - timedelta(days=6, hours=23))
+        self.local(NOW - timedelta(days=6, hours=21))
         (self.copies / "notes.txt").write_text("ほかのファイル", encoding="utf-8")           # 写しでないものは消さない
         (self.copies / "neplector-backup-20200101T000000Z.bin.part").write_bytes(b"x")    # 前に途中で止まった書きかけは片付ける
         self.assertIn("古い写し 1つ", self.local())
-        self.assertEqual(self.names(), ["neplector-backup-20261027T204000Z.bin", "neplector-backup-20261103T194000Z.bin", "notes.txt"])
+        self.assertEqual(self.names(), ["neplector-backup-20261027T224000Z.bin", "neplector-backup-20261103T194000Z.bin", "notes.txt"])
 
     def test_the_newest_or_the_named_copy_is_restored(self) -> None:
         self.local(NOW - timedelta(hours=1))

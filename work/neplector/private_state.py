@@ -84,4 +84,8 @@ def expire_texts(shared: sqlite3.Connection, now: datetime, days: int = 365) -> 
         shared.execute("DELETE FROM forward_texts WHERE created_at < ?", (cutoff,))
         shared.execute("DELETE FROM attachment_names WHERE created_at < ?", (cutoff,))
         shared.execute("DELETE FROM image_texts WHERE created_at < ?", (cutoff,))   # 種類（image_readings）は印と同じく残す（ADR 0063 判断5）
+        # 投票の問いと選択肢は、人が書いた文なので本文と一緒に消す。投票があったこと・選択肢の数・絵文字・票は残す（ADR 0067 判断3）
+        old = "SELECT message_id FROM messages WHERE created_at < ?"
+        shared.execute(f"UPDATE polls SET question = '' WHERE question != '' AND message_id IN ({old})", (cutoff,))
+        shared.execute(f"UPDATE poll_answers SET text = '' WHERE text != '' AND message_id IN ({old})", (cutoff,))
     return count

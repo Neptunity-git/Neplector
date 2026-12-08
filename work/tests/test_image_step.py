@@ -135,7 +135,13 @@ class DescribeTest(unittest.TestCase):
         self.assertEqual(describe_result(2, ReadSummary(2, 0, 0, False)), ("✅", "画像：積んだ 2・読んだ 2・失敗 0・諦めた 0"))
         icon, text = describe_result(0, ReadSummary(0, 1, 0, True))
         self.assertEqual(icon, "⚠️")
-        self.assertIn("残りは次の回に", text)
+        self.assertIn("届かない・時間切れなので、残りは次の回に", text)
+
+    def test_a_worker_error_is_told_apart_from_unreachable(self):   # 原因を見る場所（箱の中か、通り道か）が分かるように
+        icon, text = describe_result(0, ReadSummary(0, 1, 0, True, worker_answered=True))
+        self.assertEqual(icon, "⚠️")
+        self.assertIn("受付の中で失敗したので、残りは次の回に", text)
+        self.assertNotIn("届かない", text)
 
 
 class ReportTest(Base):

@@ -102,11 +102,14 @@ class ImageLlmError(RuntimeError):
 
     `permanent` が真なら、受付が中身を見て断った（同じ画像を送り直しても読めない）。
     偽なら、届かない・時間切れ・受付の中の失敗で、あとで送り直せば読めるかもしれない。
+    `answered` が真なら、受付には届いて、受付が失敗を返した（HTTP の 500 など・返事の形の誤り）。
+    偽なら、受付に届かない・時間切れ（原因を見る場所が、箱の中か、通り道かで分かれる）。
     文には画像や読んだ文を入れない（状態の番号と、受付が返した理由だけ）。"""
 
-    def __init__(self, message: str, permanent: bool) -> None:
+    def __init__(self, message: str, permanent: bool, answered: bool = True) -> None:
         super().__init__(message)
         self.permanent = permanent
+        self.answered = answered
 
 
 def _image_media_type(image: bytes) -> str:
@@ -162,7 +165,7 @@ def make_image_llm(
             raise ImageLlmError(f"受付が断りました（HTTP {error.code}{'：' + reason if reason else ''}）",
                                 permanent=error.code in _PERMANENT_STATUSES) from None
         except (urllib.error.URLError, OSError) as error:  # 届かない・時間切れ
-            raise ImageLlmError(f"受付に届きません（{type(error).__name__}）", permanent=False) from None
+            raise ImageLlmError(f"受付に届きません（{type(error).__name__}）", permanent=False, answered=False) from None
         except ValueError:
             raise ImageLlmError("受付の返事が JSON ではありません", permanent=False) from None
         try:

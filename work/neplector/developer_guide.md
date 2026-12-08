@@ -162,7 +162,7 @@ def run(after, handle):
 | `links`・`mentions`・`stickers` | リンク・呼んだ相手・スタンプ |
 | `reactions` | 誰がどの絵文字を付けたか。`emoji`・`user_id`・`burst` |
 | `forward` | 転送なら、元の場所と時刻と中身の文（`content`）。元の発言者は分かりません |
-| `poll` | 投票。`question`・`expires_at`・`multiselect`・`answers`・`votes` |
+| `poll` | 投票。`question`・`expires_at`・`multiselect`・`answers`・`votes`。問いと選択肢の文（`question`・`answers` の `text`）は、本文と同じく1年で消え、空の文字になります（票・絵文字は残ります） |
 
 送り直すときの名前は、`title`（拡張子なしの元の名前。日本語などはここにだけ残ります）があればそれに `extension` を付け、無ければ `filename` を使ってください。`filename` と `url` の名前からは、Discord が日本語などを落としています。**添付の `url` には期限があります**。`url_at` が取った時刻で、古い発言の URL は切れていることがあります。受け取ったらすぐ使ってください。ファイル自体とファイル名は記録していません。
 
